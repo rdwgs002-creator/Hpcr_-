@@ -1,21 +1,11 @@
 package com.game.greenpathmafia
 
 import android.app.AlertDialog
-import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.Gravity
 import android.view.View
-import android.widget.Button
-import android.widget.CheckBox
-import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.SeekBar
-import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
@@ -29,22 +19,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var engine: GameEngine
     private lateinit var network: NetworkManager
     private lateinit var gameView: GameView
-
-    private lateinit var rootContainer: FrameLayout
-    private lateinit var lobbyOverlay: LinearLayout
-    private lateinit var roleRevealOverlay: LinearLayout
-    private lateinit var votingOverlay: LinearLayout
-    private lateinit var gameOverOverlay: LinearLayout
-
-    private lateinit var lobbyPlayersText: TextView
-    private lateinit var lobbyStatusText: TextView
-    private lateinit var roleRevealTitle: TextView
-    private lateinit var roleRevealDesc: TextView
-    private lateinit var votingHeaderText: TextView
-    private lateinit var votingTimerText: TextView
-    private lateinit var votingListLayout: LinearLayout
-    private lateinit var gameOverTitle: TextView
-    private lateinit var gameOverSub: TextView
+    private lateinit var ui: OverlayBundle
 
     private var selectedVoteTaunt = ""
     private var lastShownPhase: GamePhase? = null
@@ -64,13 +39,11 @@ class MainActivity : AppCompatActivity() {
             if (network.isHost) {
                 engine.updateHostSimulation(dt) { targetId, message ->
                     handleGameEvent(targetId, message)
-                    if (network.isHost) {
-                        network.broadcastToClients(JSONObject().apply {
-                            put("type", "EVENT")
-                            put("target", targetId)
-                            put("msg", message)
-                        })
-                    }
+                    network.broadcastToClients(JSONObject().apply {
+                        put("type", "EVENT")
+                        put("target", targetId)
+                        put("msg", message)
+                    })
                 }
                 syncAccumulator += dt
                 if (syncAccumulator >= 0.065f) {
@@ -98,20 +71,19 @@ class MainActivity : AppCompatActivity() {
             onMessageReceived = { json -> handleNetworkMessage(json) },
             onConnectionStatus = { connected, msg ->
                 runOnUiThread {
-                    lobbyStatusText.text = msg
+                    ui.lobbyStatusText.text = msg
                     if (connected && !network.isHost) {
-                        val name = findPlayerNameInput()
                         network.sendToHost(JSONObject().apply {
                             put("type", "JOIN")
                             put("id", localPlayerId)
-                            put("name", name)
+                            put("name", currentPlayerName())
                         })
                     }
                 }
             }
         )
 
-        rootContainer = FrameLayout(this)
+        val rootContainer = FrameLayout(this)
 
         gameView = GameView(
             context = this,
@@ -128,9 +100,7 @@ class MainActivity : AppCompatActivity() {
                     })
                 }
             },
-            onAbilityClicked = {
-                sendAction("ABILITY")
-            },
+            onAbilityClicked = { sendAction("ABILITY") },
             onReportOrBellClicked = {
                 val me = engine.players[localPlayerId]
                 val nearBody = me != null && engine.deadBodies.any {
@@ -138,9 +108,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 sendAction(if (nearBody) "REPORT" else "BELL")
             },
-            onTreasureClicked = {
-                sendAction("TREASURE")
-            },
+            onTreasureClicked = { sendAction("TREASURE") },
             onTauntSelected = { taunt ->
                 engine.addTaunt(localPlayerId, taunt)
                 if (network.isHost) {
@@ -156,19 +124,37 @@ class MainActivity : AppCompatActivity() {
             onRoleCardClicked = { showSecretRoleDialog() },
             onMuteToggled = {
                 soundEffects.isMuted = !soundEffects.isMuted
-                Toast.makeText(
-                    this,
-                    if (soundEffects.isMuted) "تم كتم الصوت" else "تم تفعيل الصوت",
-                    Toast.LENGTH_SHORT
-                ).show()
+                Toast.makeText(this, if (soundEffects.isMuted) "تم كتم الصوت" else "تم تفعيل الصوت", Toast.LENGTH_SHORT).show()
             }
         )
 
         rootContainer.addView(gameView)
-        buildLobbyOverlay()
-        buildRoleRevealOverlay()
-        buildVotingOverlay()
-        buildGameOverOverlay()
+        ui = GameOverlays.attachOverlays(
+            context = this,
+            root = rootContainer,
+            engine = engine,
+            soundEffects = soundEffects,
+            isHostProvider = { network.isHost },
+            onHostRoom = { myName ->
+                engine.players.clear()
+                engine.addOrUpdatePlayer(localPlayerId, myName)
+                network.startHost(myName)
+            },
+            onJoinRoom = {
+                engine.players.clear()
+                ui.lobbyStatusText.text = "جاري البحث عن غرفة عبر نقطة الاتصال..."
+                network.discoverAndJoin()
+            },
+            onStartMatch = {
+                if (network.isHost) {
+                    engine.addOrUpdatePlayer(localPlayerId, currentPlayerName())
+                    engine.startMatch()
+                } else {
+                    Toast.makeText(this, "المضيف فقط يبدأ الجولة", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onVoteTauntPicked = { selectedVoteTaunt = it }
+        )
         setContentView(rootContainer)
 
         val defaultName = "لاعب_${(10..99).random()}"
@@ -180,53 +166,40 @@ class MainActivity : AppCompatActivity() {
         mainHandler.post(gameLoopRunnable)
     }
 
+    private fun currentPlayerName(): String {
+        val raw = ui.nameEditText.text?.toString()?.trim().orEmpty()
+        return raw.ifEmpty { "لاعب_${(10..99).random()}" }
+    }
+
     private fun sendAction(action: String, extra: String = "") {
-        val json = JSONObject().apply {
+        network.sendToHost(JSONObject().apply {
             put("type", "ACTION")
             put("id", localPlayerId)
             put("action", action)
             put("extra", extra)
-        }
-        network.sendToHost(json)
+        })
     }
 
     private fun handleNetworkMessage(json: JSONObject) {
         when (json.optString("type")) {
-            "STATE" -> {
-                if (!network.isHost) engine.importStateJson(json)
-            }
-
-            "EVENT" -> {
-                handleGameEvent(json.optString("target"), json.optString("msg"))
-            }
-
+            "STATE" -> if (!network.isHost) engine.importStateJson(json)
+            "EVENT" -> handleGameEvent(json.optString("target"), json.optString("msg"))
             "TAUNT" -> {
                 val id = json.optString("id")
                 val text = json.optString("text")
                 engine.addTaunt(id, text)
-                if (network.isHost) {
-                    network.broadcastToClients(json)
-                }
+                if (network.isHost) network.broadcastToClients(json)
             }
-
-            "JOIN" -> {
-                if (network.isHost) {
-                    if (engine.players.size < engine.settings.maxPlayers) {
-                        engine.addOrUpdatePlayer(json.getString("id"), json.getString("name"))
-                    }
-                }
+            "JOIN" -> if (network.isHost && engine.players.size < engine.settings.maxPlayers) {
+                engine.addOrUpdatePlayer(json.getString("id"), json.getString("name"))
             }
-
-            "INPUT" -> {
-                if (network.isHost) {
-                    engine.setPlayerInput(
-                        json.getString("id"),
-                        json.optDouble("vx", 0.0).toFloat(),
-                        json.optDouble("vy", 0.0).toFloat()
-                    )
-                }
+            "INPUT" -> if (network.isHost) {
+                engine.setPlayerInput(
+                    json.getString("id"),
+                    json.optDouble("vx", 0.0).toFloat(),
+                    json.optDouble("vy", 0.0).toFloat()
+                )
             }
-
             "ACTION" -> {
                 if (!network.isHost) return
                 val id = json.getString("id")
@@ -277,244 +250,71 @@ class MainActivity : AppCompatActivity() {
 
     private fun syncUiOverlays() {
         val currentPhase = engine.phase
-        lobbyOverlay.visibility = if (currentPhase == GamePhase.LOBBY) View.VISIBLE else View.GONE
-        roleRevealOverlay.visibility = if (currentPhase == GamePhase.ROLE_REVEAL) View.VISIBLE else View.GONE
-        votingOverlay.visibility = if (currentPhase == GamePhase.VOTING) View.VISIBLE else View.GONE
-        gameOverOverlay.visibility = if (currentPhase == GamePhase.GAME_OVER) View.VISIBLE else View.GONE
+        ui.lobbyOverlay.visibility = if (currentPhase == GamePhase.LOBBY) View.VISIBLE else View.GONE
+        ui.roleRevealOverlay.visibility = if (currentPhase == GamePhase.ROLE_REVEAL) View.VISIBLE else View.GONE
+        ui.votingOverlay.visibility = if (currentPhase == GamePhase.VOTING) View.VISIBLE else View.GONE
+        ui.gameOverOverlay.visibility = if (currentPhase == GamePhase.GAME_OVER) View.VISIBLE else View.GONE
 
         if (currentPhase == GamePhase.LOBBY) {
             val names = engine.players.values.joinToString(" • ") {
                 if (it.isBot) "${it.name} (بوت)" else it.name
             }
-            lobbyPlayersText.text = "اللاعبون (${engine.players.size}/${engine.settings.maxPlayers}): $names"
+            ui.lobbyPlayersText.text = "اللاعبون (${engine.players.size}/${engine.settings.maxPlayers}): $names"
         }
 
         if (currentPhase == GamePhase.ROLE_REVEAL && lastShownPhase != GamePhase.ROLE_REVEAL) {
             val me = engine.players[localPlayerId]
             if (me != null) {
-                roleRevealTitle.text = "دورك السري: ${me.displayRoleAr()}"
-                roleRevealTitle.setTextColor(me.role.badgeColor)
+                ui.roleRevealTitle.text = "دورك السري: ${me.displayRoleAr()}"
+                ui.roleRevealTitle.setTextColor(me.role.badgeColor)
                 val partnerInfo = if (me.isLover && me.loverPartnerId != null) {
                     val partnerName = engine.players[me.loverPartnerId]?.name ?: ""
                     "\n♥ شريكك في الحب هو: $partnerName (هدفكما الفوز معاً!)"
                 } else ""
-                roleRevealDesc.text = me.role.goalAr + partnerInfo
+                ui.roleRevealDesc.text = me.role.goalAr + partnerInfo
             }
         }
 
         if (currentPhase == GamePhase.VOTING) {
-            votingHeaderText.text = engine.meetingReason
-            votingTimerText.text = "وقت التصويت: ${engine.phaseTimer.toInt().coerceAtLeast(0)} ثانية"
+            ui.votingHeaderText.text = engine.meetingReason
+            ui.votingTimerText.text = "وقت التصويت: ${engine.phaseTimer.toInt().coerceAtLeast(0)} ثانية"
             if (lastShownPhase != GamePhase.VOTING) {
                 selectedVoteTaunt = ""
-                populateVotingButtons()
+                GameOverlays.populateVotingButtons(
+                    this, engine, localPlayerId, soundEffects, ui.votingListLayout,
+                    { selectedVoteTaunt }
+                ) { targetId, taunt ->
+                    sendAction("VOTE", "$targetId|$taunt")
+                }
             }
         }
 
         if (currentPhase == GamePhase.GAME_OVER && lastShownPhase != GamePhase.GAME_OVER) {
-            gameOverTitle.text = engine.winnerTitle
-            val summary = engine.players.values.joinToString("\n") {
-                "${it.name}: ${it.displayRoleAr()}"
-            }
-            gameOverSub.text = "${engine.winnerSubtitle}\n\nكشف الأدوار:\n$summary"
+            ui.gameOverTitle.text = engine.winnerTitle
+            val summary = engine.players.values.joinToString("\n") { "${it.name}: ${it.displayRoleAr()}" }
+            ui.gameOverSub.text = "${engine.winnerSubtitle}\n\nكشف الأدوار:\n$summary"
         }
 
         lastShownPhase = currentPhase
     }
 
-    private var nameEditText: EditText? = null
-    private fun findPlayerNameInput(): String {
-        val raw = nameEditText?.text?.toString()?.trim().orEmpty()
-        return raw.ifEmpty { "لاعب_${(10..99).random()}" }
+    private fun showSecretRoleDialog() {
+        val me = engine.players[localPlayerId] ?: return
+        val partnerText = if (me.isLover && me.loverPartnerId != null) {
+            "\nشريكك في الحب: ${engine.players[me.loverPartnerId]?.name ?: ""}"
+        } else ""
+        AlertDialog.Builder(this)
+            .setTitle("بطاقتك السرية: ${me.displayRoleAr()}")
+            .setMessage("${me.role.goalAr}\n\nقدرة الكنز الحالية: ${me.treasureBuff.titleAr}$partnerText")
+            .setPositiveButton("إخفاء", null)
+            .show()
     }
 
-    private fun buildLobbyOverlay() {
-        lobbyOverlay = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#B806140F"))
-            setPadding(36, 24, 36, 24)
-        }
-
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = createGlassCardDrawable()
-            setPadding(36, 28, 36, 28)
-        }
-
-        val title = TextView(this).apply {
-            text = "مافيا_ Hpcr"
-            textSize = 26f
-            setTextColor(Color.parseColor("#A5D6A7"))
-            gravity = Gravity.CENTER
-        }
-        card.addView(title)
-
-        val topRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        nameEditText = EditText(this).apply {
-            hint = "اكتب اسمك..."
-            setText("لاعب_${(10..99).random()}")
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor("#80CBC4"))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.2f)
-        }
-        topRow.addView(nameEditText)
-
-        val btnHost = createStyledButton("إنشاء غرفة (Hotspot)", "#2E7D32") {
-            val myName = findPlayerNameInput()
-            engine.players.clear()
-            engine.addOrUpdatePlayer(localPlayerId, myName)
-            network.startHost(myName)
-        }
-        topRow.addView(btnHost)
-
-        val btnJoin = createStyledButton("انضمام لغرفة", "#1565C0") {
-            engine.players.clear()
-            lobbyStatusText.text = "جاري البحث عن غرفة عبر نقطة الاتصال..."
-            network.discoverAndJoin()
-        }
-        topRow.addView(btnJoin)
-        card.addView(topRow)
-
-        lobbyStatusText = TextView(this).apply {
-            text = "جاهز: شغّل نقطة الاتصال (Hotspot) لينضم أصدقاؤك أوفلاين"
-            setTextColor(Color.parseColor("#80CBC4"))
-            textSize = 14f
-        }
-        card.addView(lobbyStatusText)
-
-        val countLabel = TextView(this).apply {
-            text = "الحد الأقصى للاعبين: ${engine.settings.maxPlayers} (من 5 إلى 10)"
-            setTextColor(Color.WHITE)
-            textSize = 15f
-        }
-        card.addView(countLabel)
-
-        val seekBar = SeekBar(this).apply {
-            max = 5
-            progress = 3
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                    engine.settings.maxPlayers = 5 + progress
-                    countLabel.text = "الحد الأقصى للاعبين: ${engine.settings.maxPlayers} (من 5 إلى 10)"
-                }
-                override fun onStartTrackingTouch(sb: SeekBar?) {}
-                override fun onStopTrackingTouch(sb: SeekBar?) {}
-            })
-        }
-        card.addView(seekBar)
-
-        val rolesRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        rolesRow.addView(createRoleToggle("السفاح", engine.settings.enableSerialKiller) { engine.settings.enableSerialKiller = it })
-        rolesRow.addView(createRoleToggle("القناص", engine.settings.enableSniper) { engine.settings.enableSniper = it })
-        rolesRow.addView(createRoleToggle("العشاق", engine.settings.enableLovers) { engine.settings.enableLovers = it })
-        rolesRow.addView(createRoleToggle("الطبيب", engine.settings.enableDoctor) { engine.settings.enableDoctor = it })
-        rolesRow.addView(createRoleToggle("المحقق", engine.settings.enableDetective) { engine.settings.enableDetective = it })
-        card.addView(rolesRow)
-
-        lobbyPlayersText = TextView(this).apply {
-            text = "اللاعبون: ..."
-            setTextColor(Color.parseColor("#C8E6C9"))
-            textSize = 14f
-            setPadding(0, 8, 0, 12)
-        }
-        card.addView(lobbyPlayersText)
-
-        val bottomRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        bottomRow.addView(createStyledButton("+ إضافة بوت (للتجربة)", "#455A64") {
-            if (network.isHost) engine.addBotPlayer()
-        })
-        bottomRow.addView(createStyledButton("بدء الجولة الآن", "#00897B") {
-            if (network.isHost) {
-                engine.addOrUpdatePlayer(localPlayerId, findPlayerNameInput())
-                engine.startMatch()
-            } else {
-                Toast.makeText(this, "المضيف فقط يبدأ الجولة", Toast.LENGTH_SHORT).show()
-            }
-        })
-        card.addView(bottomRow)
-
-        val scroll = ScrollView(this).apply { addView(card) }
-        lobbyOverlay.addView(scroll)
-        rootContainer.addView(lobbyOverlay)
+    override fun onDestroy() {
+        super.onDestroy()
+        runningLoop = false
+        mainHandler.removeCallbacks(gameLoopRunnable)
+        network.stop()
     }
-
-    private fun buildRoleRevealOverlay() {
-        roleRevealOverlay = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#E6040E0A"))
-            visibility = View.GONE
-            setPadding(48, 32, 48, 32)
-        }
-        roleRevealTitle = TextView(this).apply {
-            textSize = 30f
-            gravity = Gravity.CENTER
-        }
-        roleRevealDesc = TextView(this).apply {
-            textSize = 18f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            setPadding(0, 18, 0, 0)
-        }
-        roleRevealOverlay.addView(roleRevealTitle)
-        roleRevealOverlay.addView(roleRevealDesc)
-        rootContainer.addView(roleRevealOverlay)
-    }
-
-    private fun buildVotingOverlay() {
-        votingOverlay = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#D9061510"))
-            visibility = View.GONE
-            setPadding(42, 24, 42, 24)
-        }
-
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = createGlassCardDrawable()
-            setPadding(30, 24, 30, 24)
-        }
-
-        votingHeaderText = TextView(this).apply {
-            textSize = 20f
-            setTextColor(Color.parseColor("#FFD54F"))
-            gravity = Gravity.CENTER
-        }
-        votingTimerText = TextView(this).apply {
-            textSize = 15f
-            setTextColor(Color.parseColor("#A5D6A7"))
-            gravity = Gravity.CENTER
-        }
-        card.addView(votingHeaderText)
-        card.addView(votingTimerText)
-
-        val tauntRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        for (t in GameConstants.TAUNT_LIST) {
-            tauntRow.addView(createStyledButton(t, "#263238") {
-                selectedVoteTaunt = t
-                soundEffects.playTaunt()
-                Toast.makeText(this, "سيُرفق مع صوتك: $t", Toast.LENGTH_SHORT).show()
-            })
-        }
-        card.addView(tauntRow)
-
-        votingListLayout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = ScrollView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 300)
-            addView(votingListLayout)
-        }
-        card.addView(scroll)
-
-        votingOverlay.addView(car
+}
+// END
