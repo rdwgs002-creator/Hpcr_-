@@ -20,6 +20,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
 import java.util.UUID
+import kotlin.math.hypot
 
 class MainActivity : AppCompatActivity() {
 
@@ -133,7 +134,7 @@ class MainActivity : AppCompatActivity() {
             onReportOrBellClicked = {
                 val me = engine.players[localPlayerId]
                 val nearBody = me != null && engine.deadBodies.any {
-                    kotlin.math.hypot(it.x - me.x, it.y - me.y) <= 155f
+                    hypot(it.x - me.x, it.y - me.y) <= 155f
                 }
                 sendAction(if (nearBody) "REPORT" else "BELL")
             },
@@ -155,7 +156,11 @@ class MainActivity : AppCompatActivity() {
             onRoleCardClicked = { showSecretRoleDialog() },
             onMuteToggled = {
                 soundEffects.isMuted = !soundEffects.isMuted
-                Toast.makeText(this, if (soundEffects.isMuted) "تم كتم الصوت" else "تم تفعيل الصوت", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    this,
+                    if (soundEffects.isMuted) "تم كتم الصوت" else "تم تفعيل الصوت",
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         )
 
@@ -166,7 +171,6 @@ class MainActivity : AppCompatActivity() {
         buildGameOverOverlay()
         setContentView(rootContainer)
 
-        // بدء الردهة المحلية تلقائياً
         val defaultName = "لاعب_${(10..99).random()}"
         engine.addOrUpdatePlayer(localPlayerId, defaultName)
         network.startHost(defaultName)
@@ -346,7 +350,6 @@ class MainActivity : AppCompatActivity() {
         }
         card.addView(title)
 
-        // إدخال اسم اللاعب وأزرار الغرفة
         val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -370,7 +373,6 @@ class MainActivity : AppCompatActivity() {
         topRow.addView(btnHost)
 
         val btnJoin = createStyledButton("انضمام لغرفة", "#1565C0") {
-            val myName = findPlayerNameInput()
             engine.players.clear()
             lobbyStatusText.text = "جاري البحث عن غرفة عبر نقطة الاتصال..."
             network.discoverAndJoin()
@@ -385,7 +387,6 @@ class MainActivity : AppCompatActivity() {
         }
         card.addView(lobbyStatusText)
 
-        // شريط عدد اللاعبين (5 إلى 10)
         val countLabel = TextView(this).apply {
             text = "الحد الأقصى للاعبين: ${engine.settings.maxPlayers} (من 5 إلى 10)"
             setTextColor(Color.WHITE)
@@ -395,7 +396,7 @@ class MainActivity : AppCompatActivity() {
 
         val seekBar = SeekBar(this).apply {
             max = 5
-            progress = 3 // يساوي 8 لاعبين
+            progress = 3
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                     engine.settings.maxPlayers = 5 + progress
@@ -407,7 +408,6 @@ class MainActivity : AppCompatActivity() {
         }
         card.addView(seekBar)
 
-        // مفاتيح الأدوار الخاصة
         val rolesRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         rolesRow.addView(createRoleToggle("السفاح", engine.settings.enableSerialKiller) { engine.settings.enableSerialKiller = it })
         rolesRow.addView(createRoleToggle("القناص", engine.settings.enableSniper) { engine.settings.enableSniper = it })
@@ -424,7 +424,6 @@ class MainActivity : AppCompatActivity() {
         }
         card.addView(lobbyPlayersText)
 
-        // أزرار التجربة وبدء الجولة
         val bottomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -498,7 +497,6 @@ class MainActivity : AppCompatActivity() {
         card.addView(votingHeaderText)
         card.addView(votingTimerText)
 
-        // اختيار عبارة ساخرة مع التصويت
         val tauntRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -514,4 +512,9 @@ class MainActivity : AppCompatActivity() {
 
         votingListLayout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply {
-   
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 300)
+            addView(votingListLayout)
+        }
+        card.addView(scroll)
+
+        votingOverlay.addView(car
