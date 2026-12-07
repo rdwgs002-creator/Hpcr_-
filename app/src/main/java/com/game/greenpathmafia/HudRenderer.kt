@@ -36,7 +36,6 @@ private fun GameView.drawTopBanner(canvas: Canvas, screenW: Float, u: Float, me:
     val icon = if (engine.phase == GamePhase.NIGHT) "☾" else "☀"
     canvas.drawText("${engine.phase.titleAr} $icon", screenW / 2f, top + 20f * u, paint)
 
-    // كبسولة المؤقت أسفل العنوان
     val tw = 74f * u
     val th = 18f * u
     val tTop = top + bh + 3f * u
@@ -46,7 +45,6 @@ private fun GameView.drawTopBanner(canvas: Canvas, screenW: Float, u: Float, me:
     paint.color = Color.parseColor("#CFD8DC")
     canvas.drawText("${engine.phaseTimer.toInt().coerceAtLeast(0)}s", screenW / 2f, tTop + 13f * u, paint)
 
-    // زر الصوت وبطاقة الدور
     drawRoundStoneButton(canvas, btnMuteRect, if (soundEffects.isMuted) "🔇" else "⚙", "", true, Color.parseColor("#90A4AE"), u)
     if (me != null) {
         val roleTitle = if (me.isAlive) me.displayRoleAr() else "شبح 👻"
@@ -82,7 +80,6 @@ private fun GameView.drawParchmentMiniMap(canvas: Canvas, screenW: Float, u: Flo
         canvas.drawCircle(left + me.x * sx, top + me.y * sy, 4f * u, paint)
     }
 
-    // شريط الهدف أسفل الخريطة
     val ribTop = top + mapH + 6f * u
     val ribH = 22f * u
     val ribLeft = left - 18f * u
