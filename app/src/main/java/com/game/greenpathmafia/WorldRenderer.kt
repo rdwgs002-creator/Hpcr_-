@@ -3,16 +3,22 @@ package com.game.greenpathmafia
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 
 internal fun GameView.drawGreenpathWorld(canvas: Canvas) {
+    val tileMatrix = Matrix()
+
     val gb = sprites.grass
     if (gb != null) {
         paint.style = Paint.Style.FILL
-        paint.shader = BitmapShader(gb, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        val shader = BitmapShader(gb, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        tileMatrix.setScale(0.24f, 0.24f)
+        shader.setLocalMatrix(tileMatrix)
+        paint.shader = shader
         canvas.drawRect(0f, 0f, GameConstants.WORLD_WIDTH, GameConstants.WORLD_HEIGHT, paint)
         paint.shader = null
     } else {
@@ -28,30 +34,34 @@ internal fun GameView.drawGreenpathWorld(canvas: Canvas) {
         floatArrayOf(1200f, 1340f, 240f)
     )
     for (s in lightSpots) {
-        paint.shader = RadialGradient(s[0], s[1], s[2], intArrayOf(Color.argb(95, 118, 224, 112), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+        paint.shader = RadialGradient(s[0], s[1], s[2], intArrayOf(Color.argb(80, 118, 224, 112), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
         canvas.drawCircle(s[0], s[1], s[2], paint)
     }
     paint.shader = null
 
-    drawStonePath(canvas, 380f, 830f, 2020f, 920f)
-    drawStonePath(canvas, 1155f, 320f, 1245f, 1460f)
-    drawStonePath(canvas, 420f, 515f, 490f, 840f)
-    drawStonePath(canvas, 1900f, 515f, 1970f, 840f)
-    drawStonePath(canvas, 440f, 910f, 510f, 1270f)
-    drawStonePath(canvas, 1900f, 910f, 1970f, 1270f)
+    drawStonePath(canvas, 380f, 845f, 2020f, 915f)
+    drawStonePath(canvas, 1165f, 320f, 1235f, 1460f)
+    drawStonePath(canvas, 425f, 515f, 485f, 850f)
+    drawStonePath(canvas, 1905f, 515f, 1965f, 850f)
+    drawStonePath(canvas, 445f, 910f, 505f, 1270f)
+    drawStonePath(canvas, 1905f, 910f, 1965f, 1270f)
 
+    // تصغير الساحة الدائرية لتتناسب مع حجم الجرس واللاعبين
     paint.style = Paint.Style.FILL
     paint.color = Color.parseColor("#2A3630")
-    canvas.drawCircle(GameConstants.BELL_X, GameConstants.BELL_Y, 168f, paint)
+    canvas.drawCircle(GameConstants.BELL_X, GameConstants.BELL_Y, 104f, paint)
 
     val sb = sprites.stone
     if (sb != null) {
-        paint.shader = BitmapShader(sb, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
-        canvas.drawCircle(GameConstants.BELL_X, GameConstants.BELL_Y, 160f, paint)
+        val shader = BitmapShader(sb, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        tileMatrix.setScale(0.22f, 0.22f)
+        shader.setLocalMatrix(tileMatrix)
+        paint.shader = shader
+        canvas.drawCircle(GameConstants.BELL_X, GameConstants.BELL_Y, 98f, paint)
         paint.shader = null
     } else {
         paint.color = Color.parseColor("#757B6F")
-        canvas.drawCircle(GameConstants.BELL_X, GameConstants.BELL_Y, 160f, paint)
+        canvas.drawCircle(GameConstants.BELL_X, GameConstants.BELL_Y, 98f, paint)
     }
 
     drawGardenPatch(canvas, 680f, 1340f, 830f, 1450f)
@@ -100,7 +110,7 @@ private fun GameView.drawBellSprite(canvas: Canvas) {
     val by = GameConstants.BELL_Y
     val bb = sprites.bell
     if (bb != null) {
-        canvas.drawBitmap(bb, null, RectF(bx - 98f, by - 155f, bx + 98f, by + 42f), spritePaint)
+        canvas.drawBitmap(bb, null, RectF(bx - 88f, by - 142f, bx + 88f, by + 36f), spritePaint)
     } else {
         paint.style = Paint.Style.FILL
         paint.color = Color.parseColor("#E6B84C")
@@ -114,7 +124,10 @@ private fun GameView.drawStonePath(canvas: Canvas, l: Float, t: Float, r: Float,
     canvas.drawRoundRect(l - 4f, t - 4f, r + 4f, b + 4f, 14f, 14f, paint)
     val sb = sprites.stone
     if (sb != null) {
-        paint.shader = BitmapShader(sb, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        val shader = BitmapShader(sb, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        val m = Matrix().apply { setScale(0.22f, 0.22f) }
+        shader.setLocalMatrix(m)
+        paint.shader = shader
         canvas.drawRoundRect(l, t, r, b, 12f, 12f, paint)
         paint.shader = null
     } else {
