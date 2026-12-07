@@ -30,7 +30,9 @@ class GameView(
     private val onMuteToggled: () -> Unit
 ) : View(context) {
 
+    internal val sprites = SpriteLoader(context)
     internal val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    internal val spritePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val darkOverlayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#DC050E0B") }
     private val lanternCutoutPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
 
@@ -66,24 +68,12 @@ class GameView(
         joyKnobY = joyBaseY
 
         val r = 27f * u
-        val cxUse = w - 46f * u
-        val cyUse = h - 46f * u
-        btnAbilityRect.set(cxUse - r, cyUse - r, cxUse + r, cyUse + r)
+        btnAbilityRect.set(w - 46f * u - r, h - 46f * u - r, w - 46f * u + r, h - 46f * u + r)
+        btnTreasureRect.set(w - 112f * u - r, h - 46f * u - r, w - 112f * u + r, h - 46f * u + r)
+        btnTauntToggleRect.set(w - 102f * u - r, h - 106f * u - r, w - 102f * u + r, h - 106f * u + r)
+        btnReportRect.set(w - 46f * u - r, h - 114f * u - r, w - 46f * u + r, h - 114f * u + r)
 
-        val cxInv = w - 112f * u
-        val cyInv = h - 46f * u
-        btnTreasureRect.set(cxInv - r, cyInv - r, cxInv + r, cyInv + r)
-
-        val cxHide = w - 102f * u
-        val cyHide = h - 106f * u
-        btnTauntToggleRect.set(cxHide - r, cyHide - r, cxHide + r, cyHide + r)
-
-        val cxRep = w - 46f * u
-        val cyRep = h - 114f * u
-        btnReportRect.set(cxRep - r, cyRep - r, cxRep + r, cyRep + r)
-
-        val mapW = 92f * u
-        val mapLeft = w - mapW - 14f * u
+        val mapLeft = w - 92f * u - 14f * u
         val topY = 12f * u
         btnMuteRect.set(mapLeft - 34f * u, topY, mapLeft - 6f * u, topY + 28f * u)
         btnRoleCardRect.set(14f * u, topY, 96f * u, topY + 30f * u)
