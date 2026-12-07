@@ -11,7 +11,7 @@ class SpriteLoader(context: Context) {
     val tree: Bitmap? = loadTransparent(context, "sprite_tree")
     val chest: Bitmap? = loadTransparent(context, "sprite_chest")
     val player: Bitmap? = loadTransparent(context, "sprite_player")
-    val grass: Bitmap? = loadPattern(context, "tile_grass", 2)
+    val grass: Bitmap? = loadPattern(context, "tile_grass", 4)
     val stone: Bitmap? = loadPattern(context, "tile_stone", 4)
 
     private fun loadPattern(context: Context, resName: String, sample: Int): Bitmap? {
