@@ -91,7 +91,7 @@ class GameView(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        val zoom = (max(w, h) / 1120f).coerceIn(1.35f, 2.35f)
+        val zoom = (max(w, h) / 1450f).coerceIn(1.05f, 1.75f)
         val viewW = w / zoom
         val viewH = h / zoom
 
